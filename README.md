@@ -6,70 +6,40 @@
 [![License](https://img.shields.io/pypi/l/venv-proxy.svg)](https://github.com/j0ltdevv/venv-proxy/blob/main/LICENSE)
 [![Downloads](https://static.pepy.tech/badge/venv-proxy)](https://pepy.tech/project/venv-proxy)
 
+Transparent shims so `python`, `python3`, `pip`, and `pip3` always resolve to the nearest `.venv` without running `source .venv/bin/activate`.
+
 ## Demo
 
-**Without venv-proxy** — python points to system:
+Without `venv-proxy` (points to system Python):
 [![asciicast](https://asciinema.org/a/giRJiVkZEUVAGxu3.svg)](https://asciinema.org/a/giRJiVkZEUVAGxu3)
 
-**With venv-proxy** — python points to .venv automatically:
+With `venv-proxy` (points to `.venv` automatically):
 [![asciicast](https://asciinema.org/a/WbkVorR0pe8TlS2r.svg)](https://asciinema.org/a/WbkVorR0pe8TlS2r)
 
-**Never type `source .venv/bin/activate` again.**
+## Why
 
-Not you. Not your AI agent.
+Forgetting `source .venv/bin/activate` pollutes the global Python environment or breaks scripts. Coding agents (Claude Code, Cursor, Copilot) hit the same issue because they run non-interactive shell commands without activating virtualenvs (see [anthropics/claude-code#9368](https://github.com/anthropics/claude-code/issues/9368)).
 
-> 💡 **Used by developers working with:** Claude Code, Cursor, Copilot, and other AI coding assistants.
+## How It Works
 
-```bash
-pip install venv-proxy
-venv-proxy install
-```
+`venv-proxy` places lightweight shims for `python`, `python3`, `pip`, and `pip3` at the front of `PATH`. When invoked, each shim:
 
-That's it. From now on, `python` and `pip` automatically use the right `.venv` — in any directory, in any shell, for any process.
-
----
-
-## The problem
-
-Every Python project has a `.venv`. Activating it is a manual step that breaks constantly:
-
-```bash
-# You forget it. Your agent ignores it. CI doesn't have it.
-source .venv/bin/activate  # ← this shouldn't exist
-```
-
-When skipped, `pip install` pollutes your global Python. Dependencies conflict. Projects break silently.
-
-**AI coding agents (Claude Code, Cursor, Copilot) make this worse.** They execute shell commands without TTY activation. They ignore your `CLAUDE.md` instructions. They install packages wherever they want.
-
-[Real issue: anthropics/claude-code #9368](https://github.com/anthropics/claude-code/issues/9368) — duplicated 4 times, still open.
-
----
-
-## How it works
-
-venv-proxy installs lightweight shims for `python`, `python3`, `pip`, and `pip3` at the front of your PATH.
-
-When invoked from any directory, each shim:
-
-1. Walks up the filesystem from your current directory
-2. Finds the nearest `.venv/bin/` folder
-3. Replaces itself with the correct binary via `execv()` — **zero overhead, fully transparent**
-4. Falls back to system Python if no `.venv` is found
+1. Walks up from the current working directory
+2. Finds the nearest `.venv/bin/` directory
+3. Replaces itself via `os.execv()` with the matching binary
+4. Falls back to system Python if no `.venv` exists
 
 ```
 my-project/
-├── .venv/          ← found automatically
+├── .venv/
 │   └── bin/
-│       ├── python  ← used by shim
-│       └── pip     ← used by shim
+│       ├── python
+│       └── pip
 ├── src/
 │   └── main.py
 └── tests/
-    └── test_main.py  ← python here uses .venv too
+    └── test_main.py
 ```
-
----
 
 ## Install
 
@@ -77,30 +47,17 @@ my-project/
 pip install venv-proxy
 venv-proxy install
 
-# Add to your shell profile if not already there:
+# Add to your shell profile if needed:
 export PATH="$HOME/.local/bin:$PATH"
 ```
-
----
 
 ## Usage
 
 ```bash
-# Before venv-proxy:
 cd my-project
-source .venv/bin/activate   # don't forget!
-pip install requests         # now in .venv
-python main.py
-
-# After venv-proxy:
-cd my-project
-pip install requests         # automatically in .venv ✓
-python main.py               # automatically uses .venv ✓
+pip install requests   # installs into .venv
+python main.py         # runs with .venv/bin/python
 ```
-
-Works the same for AI agents — no config, no CLAUDE.md instructions needed.
-
----
 
 ## Commands
 
@@ -111,65 +68,30 @@ venv-proxy status      # show which venv would be used from CWD
 venv-proxy doctor      # diagnose PATH and shim issues
 ```
 
----
-
-## Debug mode
+## Debug Mode
 
 ```bash
 VENV_PROXY_DEBUG=1 python script.py
 # venv-proxy: using /home/user/my-project/.venv/bin/python
 ```
 
----
-
 ## FAQ
 
-**Does it work with `uv`?**  
-Yes. venv-proxy resolves `.venv/bin/python` regardless of how the venv was created (venv, virtualenv, uv, poetry).
-
-**What if there's no `.venv`?**  
-Falls back to system Python transparently.
-
-**Does it slow things down?**  
-No. It uses `os.execv()` which replaces the current process — there's no subprocess or wrapper overhead.
-
-**Does it work in CI?**  
-Yes. Any process that calls `python` or `pip` gets the right venv automatically.
-
-**Windows?**  
-Not yet. Linux and macOS only for now.
-
----
+- **Does it work with `uv`?** Yes. Any `.venv/bin/python` works (venv, virtualenv, uv, poetry).
+- **What if there is no `.venv`?** It falls back to system Python.
+- **Any runtime overhead?** Negligible; `os.execv()` replaces the process in place without spawning a wrapper subprocess.
+- **Does it work in CI?** Yes, as long as `~/.local/bin` is on `PATH`.
+- **Windows?** Linux and macOS only for now.
 
 ## Requirements
 
 - Python 3.9+
 - Linux or macOS
 
----
-
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup instructions.
-
----
-
-## Community & Support
-
-- 🐛 **Issues:** [GitHub Issues](https://github.com/j0ltdevv/venv-proxy/issues)
-- 💬 **Discussions:** [GitHub Discussions](https://github.com/j0ltdevv/venv-proxy/discussions)
-- 📢 **Updates:** Follow [@j0ltdevv](https://twitter.com) on X/Twitter
-
-**Found venv-proxy useful?** Star the repo and share it with your team! ⭐
-
----
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 MIT
-
----
-
-*Built because [this GitHub issue](https://github.com/anthropics/claude-code/issues/9368) has been open too long.*
-
-*If venv-proxy saved you time, consider [sponsoring](https://github.com/sponsors/j0ltdevv) future development!*
